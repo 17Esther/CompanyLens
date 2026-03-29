@@ -125,7 +125,7 @@ export default function Home() {
         title: `${profile?.name || ticker} — Investor Memo`,
         content_md: result.content_md,
         citations_json: JSON.stringify(result.citations),
-        model_used: "gemini-2.5-flash-preview-04-17",
+        model_used: "gemini-2.5-flash",
         generated_at: new Date().toISOString(),
       });
 

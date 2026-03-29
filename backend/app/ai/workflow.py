@@ -36,7 +36,7 @@ from app.ai.prompts import (
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "gemini-2.5-flash-preview-04-17"
+MODEL_NAME = "gemini-2.5-flash"
 
 
 class RevenueStream(BaseModel):
