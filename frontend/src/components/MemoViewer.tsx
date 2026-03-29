@@ -2,14 +2,16 @@
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { GeneratedReport } from "@/lib/api";
+import { GeneratedReport, api } from "@/lib/api";
 
 export default function MemoViewer({
   report,
   isGenerating,
+  ticker,
 }: {
   report: GeneratedReport | null;
   isGenerating: boolean;
+  ticker?: string;
 }) {
   if (isGenerating) {
     return (
@@ -51,13 +53,23 @@ export default function MemoViewer({
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-white">{report.title}</h2>
-          <div className="text-xs text-zinc-500 text-right">
-            {report.model_used && <p>Model: {report.model_used}</p>}
-            {report.generated_at && (
-              <p>
-                {new Date(report.generated_at).toLocaleString()}
-              </p>
+          <div className="flex items-center gap-3">
+            {ticker && (
+              <button
+                onClick={() => window.open(api.getReportPdfUrl(ticker), "_blank")}
+                className="px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs text-zinc-300 font-medium transition-colors"
+              >
+                Download PDF
+              </button>
             )}
+            <div className="text-xs text-zinc-500 text-right">
+              {report.model_used && <p>Model: {report.model_used}</p>}
+              {report.generated_at && (
+                <p>
+                  {new Date(report.generated_at).toLocaleString()}
+                </p>
+              )}
+            </div>
           </div>
         </div>
 

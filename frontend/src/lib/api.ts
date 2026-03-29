@@ -61,6 +61,7 @@ export interface MarketData {
 }
 
 export interface ScenarioAssumptions {
+  company_ticker?: string;
   case_name: string;
   year: number;
   search_growth_rate?: number;
@@ -88,6 +89,16 @@ export interface ForecastOutput {
   free_cash_flow?: number;
   ev_revenue_multiple?: number;
   implied_ev?: number;
+}
+
+export interface DCFResult {
+  case_name: string;
+  wacc: number;
+  terminal_growth_rate: number;
+  pv_fcfs: number;
+  terminal_value: number;
+  pv_terminal_value: number;
+  dcf_enterprise_value: number;
 }
 
 export interface PipelineLog {
@@ -125,7 +136,7 @@ export const api = {
     fetchAPI<MarketData[]>(`/api/analysis/market/${ticker}`),
 
   getScenarios: (ticker: string) =>
-    fetchAPI<{ assumptions: ScenarioAssumptions[]; forecasts: ForecastOutput[] }>(
+    fetchAPI<{ assumptions: ScenarioAssumptions[]; forecasts: ForecastOutput[]; dcf: DCFResult[] }>(
       `/api/analysis/scenarios/${ticker}`
     ),
 
@@ -155,4 +166,13 @@ export const api = {
 
   getLatestReport: (ticker: string) =>
     fetchAPI<GeneratedReport>(`/api/reports/${ticker}/latest`),
+
+  updateAssumptions: (ticker: string, assumptions: ScenarioAssumptions[]) =>
+    fetchAPI<Record<string, unknown>>(
+      `/api/analysis/scenarios/${ticker}/assumptions`,
+      { method: "PUT", body: JSON.stringify(assumptions) }
+    ),
+
+  getReportPdfUrl: (ticker: string) =>
+    `${API_BASE}/api/reports/${ticker}/pdf`,
 };

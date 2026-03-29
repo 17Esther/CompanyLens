@@ -56,6 +56,8 @@ def get_market_data(ticker: str, db: Session = Depends(get_db)):
 
 @router.get("/scenarios/{ticker}")
 def get_scenarios(ticker: str, db: Session = Depends(get_db)):
+    from app.analysis.forecast import compute_dcf
+
     assumptions = (
         db.query(ScenarioAssumptions)
         .filter(ScenarioAssumptions.company_ticker == ticker.upper())
@@ -68,9 +70,11 @@ def get_scenarios(ticker: str, db: Session = Depends(get_db)):
         .order_by(ForecastOutput.case_name, ForecastOutput.year)
         .all()
     )
+    dcf = compute_dcf(ticker.upper(), db)
     return {
         "assumptions": [ScenarioAssumptionsSchema.model_validate(a) for a in assumptions],
         "forecasts": [ForecastOutputSchema.model_validate(f) for f in forecasts],
+        "dcf": dcf,
     }
 
 

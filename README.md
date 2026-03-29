@@ -120,6 +120,8 @@ docker-compose up --build
 | Styling | Tailwind CSS |
 | Charts | Recharts |
 | Markdown rendering | react-markdown + remark-gfm |
+| PDF export | markdown (Python) + browser print |
+| CI/CD | GitHub Actions |
 
 ## Financial Model
 
@@ -146,6 +148,21 @@ Three cases are defined:
 
 Valuation uses EV/Revenue multiples appropriate for mega-cap tech: 5.0x (downside), 7.0x (base), 9.0x (upside).
 
+### DCF Valuation
+
+Alongside the EV/Revenue approach, the model computes a **Discounted Cash Flow (DCF)** valuation for each scenario:
+
+| Parameter | Downside | Base | Upside |
+|-----------|----------|------|--------|
+| WACC | 10.5% | 9.5% | 8.5% |
+| Terminal growth rate | 2.0% | 3.0% | 3.5% |
+
+DCF uses the projected FCFs discounted at the case-specific WACC, plus a Gordon Growth terminal value on the final year's FCF.
+
+### Editable Assumptions
+
+Users can edit scenario assumptions directly in the UI. Changes are saved to the database and the forecast model re-runs automatically, updating all charts and the DCF valuation in real time.
+
 ## AI Approach
 
 The AI layer uses Google Gemini in a 6-step observable pipeline. Notably, the **positioning step** uses Gemini's structured JSON output with a Pydantic schema (`PositioningAnalysis`) to extract typed fields — business model, competitive moat, revenue streams, risks, and sources — rather than relying on free-form text. This structured data is then formatted into Markdown for the final memo, demonstrating how to combine LLM generation with typed extraction and validation.
@@ -163,14 +180,12 @@ Other steps (financial analysis, scenario commentary, advisory, memo compilation
 ## What I'd Do With Another Week
 
 1. Dynamic segment data extraction from Alphabet 10-K PDFs using document parsing
-2. Full DCF model with WACC and terminal value
-3. Peer comparison (Microsoft, Amazon, Meta) across Cloud and advertising segments
-4. PDF/PowerPoint export of the investor memo
-5. Editable assumptions in the UI that re-run the forecast live
-6. Evaluation framework to score AI output quality
-7. Multi-company support with automatic CIK lookup
-8. CI/CD pipeline with GitHub Actions
-9. Antitrust scenario modeling (DOJ/EU regulatory impact on Search)
+2. Peer comparison (Microsoft, Amazon, Meta) across Cloud and advertising segments
+3. PowerPoint export of the investor memo
+4. Evaluation framework to score AI output quality
+5. Multi-company support with automatic CIK lookup
+6. Antitrust scenario modeling (DOJ/EU regulatory impact on Search)
+7. Full integration tests with mocked Gemini responses
 
 ## Why Alphabet (Google)
 

@@ -8,6 +8,7 @@ import {
   HistoricalKPIs,
   ForecastOutput,
   ScenarioAssumptions,
+  DCFResult,
   PipelineLog,
   GeneratedReport,
 } from "@/lib/api";
@@ -28,12 +29,14 @@ export default function Home() {
   const [kpis, setKpis] = useState<HistoricalKPIs[]>([]);
   const [forecasts, setForecasts] = useState<ForecastOutput[]>([]);
   const [assumptions, setAssumptions] = useState<ScenarioAssumptions[]>([]);
+  const [dcf, setDcf] = useState<DCFResult[]>([]);
   const [report, setReport] = useState<GeneratedReport | null>(null);
   const [pipelineLogs, setPipelineLogs] = useState<PipelineLog[]>([]);
 
   const [pipelineRunning, setPipelineRunning] = useState(false);
   const [forecastRunning, setForecastRunning] = useState(false);
   const [memoGenerating, setMemoGenerating] = useState(false);
+  const [assumptionsSaving, setAssumptionsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadAllData = useCallback(async () => {
@@ -50,6 +53,7 @@ export default function Home() {
       setKpis(k);
       setForecasts(s.forecasts);
       setAssumptions(s.assumptions);
+      setDcf(s.dcf || []);
       setPipelineLogs(logs);
     } catch (e) {
       console.error("Failed to load data", e);
@@ -107,6 +111,7 @@ export default function Home() {
       const s = await api.getScenarios(ticker);
       setForecasts(s.forecasts);
       setAssumptions(s.assumptions);
+      setDcf(s.dcf || []);
     } catch (e: unknown) {
       setError(`Forecast failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -137,6 +142,26 @@ export default function Home() {
       setError(`Memo generation failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setMemoGenerating(false);
+    }
+  };
+
+  const saveAssumptions = async (updated: ScenarioAssumptions[]) => {
+    setAssumptionsSaving(true);
+    setError(null);
+    try {
+      const withTicker = updated.map((a) => ({
+        ...a,
+        company_ticker: a.company_ticker || ticker,
+      }));
+      await api.updateAssumptions(ticker, withTicker);
+      const s = await api.getScenarios(ticker);
+      setForecasts(s.forecasts);
+      setAssumptions(s.assumptions);
+      setDcf(s.dcf || []);
+    } catch (e: unknown) {
+      setError(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setAssumptionsSaving(false);
     }
   };
 
@@ -233,11 +258,17 @@ export default function Home() {
         )}
 
         {activeTab === "scenarios" && (
-          <ScenarioModel forecasts={forecasts} assumptions={assumptions} />
+          <ScenarioModel
+            forecasts={forecasts}
+            assumptions={assumptions}
+            dcf={dcf}
+            onSaveAssumptions={saveAssumptions}
+            isSaving={assumptionsSaving}
+          />
         )}
 
         {activeTab === "memo" && (
-          <MemoViewer report={report} isGenerating={memoGenerating} />
+          <MemoViewer report={report} isGenerating={memoGenerating} ticker={ticker} />
         )}
       </main>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   BarChart,
   Bar,
@@ -10,13 +11,24 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { ForecastOutput, ScenarioAssumptions } from "@/lib/api";
+import { ForecastOutput, ScenarioAssumptions, DCFResult } from "@/lib/api";
 
 const CASE_COLORS: Record<string, string> = {
   upside: "#10b981",
   base: "#6366f1",
   downside: "#ef4444",
 };
+
+const EDITABLE_FIELDS = [
+  { key: "search_growth_rate", label: "Search Growth" },
+  { key: "youtube_growth_rate", label: "YouTube Growth" },
+  { key: "cloud_growth_rate", label: "Cloud Growth" },
+  { key: "other_google_growth_rate", label: "Other Growth" },
+  { key: "gross_margin", label: "Gross Margin" },
+  { key: "operating_margin", label: "Op Margin" },
+] as const;
+
+type FieldKey = (typeof EDITABLE_FIELDS)[number]["key"];
 
 function pct(val: number | undefined) {
   if (val === undefined || val === null) return "—";
@@ -26,10 +38,19 @@ function pct(val: number | undefined) {
 export default function ScenarioModel({
   forecasts,
   assumptions,
+  dcf,
+  onSaveAssumptions,
+  isSaving,
 }: {
   forecasts: ForecastOutput[];
   assumptions: ScenarioAssumptions[];
+  dcf?: DCFResult[];
+  onSaveAssumptions?: (updated: ScenarioAssumptions[]) => void;
+  isSaving?: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<ScenarioAssumptions[]>([]);
+
   if (forecasts.length === 0) {
     return (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
@@ -39,6 +60,32 @@ export default function ScenarioModel({
       </div>
     );
   }
+
+  const startEditing = () => {
+    setDraft(assumptions.map((a) => ({ ...a })));
+    setEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setEditing(false);
+    setDraft([]);
+  };
+
+  const updateField = (index: number, field: FieldKey, rawValue: string) => {
+    const val = parseFloat(rawValue) / 100;
+    setDraft((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: isNaN(val) ? null : val };
+      return next;
+    });
+  };
+
+  const handleSave = () => {
+    if (onSaveAssumptions) {
+      onSaveAssumptions(draft);
+    }
+    setEditing(false);
+  };
 
   const years = [...new Set(forecasts.map((f) => f.year))].sort();
   const cases = [...new Set(forecasts.map((f) => f.case_name))];
@@ -61,42 +108,89 @@ export default function ScenarioModel({
     return row;
   });
 
+  const displayAssumptions = editing ? draft : assumptions;
+
   return (
     <div className="space-y-6">
       {/* Assumptions Table */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 overflow-x-auto">
-        <h3 className="text-sm font-semibold text-zinc-400 uppercase tracking-wide mb-3">
-          Scenario Assumptions
-        </h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold text-zinc-400 uppercase tracking-wide">
+            Scenario Assumptions
+          </h3>
+          <div className="flex gap-2">
+            {editing ? (
+              <>
+                <button
+                  onClick={cancelEditing}
+                  className="px-3 py-1 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs text-zinc-300 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-zinc-700 text-xs text-white font-medium transition-colors"
+                >
+                  {isSaving ? "Saving..." : "Save & Rebuild"}
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={startEditing}
+                className="px-3 py-1 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs text-zinc-300 transition-colors"
+              >
+                Edit Assumptions
+              </button>
+            )}
+          </div>
+        </div>
         <table className="w-full text-sm text-zinc-300">
           <thead>
             <tr className="border-b border-zinc-800">
               <th className="text-left py-2 px-2 text-zinc-500">Case</th>
               <th className="text-left py-2 px-2 text-zinc-500">Year</th>
-              <th className="text-right py-2 px-2 text-zinc-500">Search Growth</th>
-              <th className="text-right py-2 px-2 text-zinc-500">YouTube Growth</th>
-              <th className="text-right py-2 px-2 text-zinc-500">Cloud Growth</th>
-              <th className="text-right py-2 px-2 text-zinc-500">Other Growth</th>
-              <th className="text-right py-2 px-2 text-zinc-500">Gross Margin</th>
-              <th className="text-right py-2 px-2 text-zinc-500">Op Margin</th>
+              {EDITABLE_FIELDS.map((f) => (
+                <th key={f.key} className="text-right py-2 px-2 text-zinc-500">
+                  {f.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {assumptions.map((a, i) => (
+            {displayAssumptions.map((a, i) => (
               <tr
                 key={i}
                 className="border-b border-zinc-800/50 hover:bg-zinc-800/30"
               >
-                <td className="py-2 px-2 font-medium" style={{ color: CASE_COLORS[a.case_name] || "#fff" }}>
+                <td
+                  className="py-2 px-2 font-medium"
+                  style={{ color: CASE_COLORS[a.case_name] || "#fff" }}
+                >
                   {a.case_name}
                 </td>
                 <td className="py-2 px-2">{a.year}</td>
-                <td className="text-right py-2 px-2">{pct(a.search_growth_rate)}</td>
-                <td className="text-right py-2 px-2">{pct(a.youtube_growth_rate)}</td>
-                <td className="text-right py-2 px-2">{pct(a.cloud_growth_rate)}</td>
-                <td className="text-right py-2 px-2">{pct(a.other_google_growth_rate)}</td>
-                <td className="text-right py-2 px-2">{pct(a.gross_margin)}</td>
-                <td className="text-right py-2 px-2">{pct(a.operating_margin)}</td>
+                {EDITABLE_FIELDS.map((f) => (
+                  <td key={f.key} className="text-right py-2 px-2">
+                    {editing ? (
+                      <input
+                        type="number"
+                        step="0.1"
+                        className="w-16 bg-zinc-800 border border-zinc-600 rounded px-1 py-0.5 text-right text-xs text-white focus:border-emerald-500 focus:outline-none"
+                        value={
+                          a[f.key] != null
+                            ? (a[f.key]! * 100).toFixed(1)
+                            : ""
+                        }
+                        onChange={(e) =>
+                          updateField(i, f.key, e.target.value)
+                        }
+                      />
+                    ) : (
+                      pct(a[f.key])
+                    )}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -168,6 +262,57 @@ export default function ScenarioModel({
         </div>
       </div>
 
+      {/* DCF Valuation Table */}
+      {dcf && dcf.length > 0 && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 overflow-x-auto">
+          <h3 className="text-sm font-semibold text-zinc-400 uppercase tracking-wide mb-3">
+            DCF Valuation (WACC + Terminal Value)
+          </h3>
+          <table className="w-full text-sm text-zinc-300">
+            <thead>
+              <tr className="border-b border-zinc-800">
+                <th className="text-left py-2 px-2 text-zinc-500">Case</th>
+                <th className="text-right py-2 px-2 text-zinc-500">WACC</th>
+                <th className="text-right py-2 px-2 text-zinc-500">Terminal Growth</th>
+                <th className="text-right py-2 px-2 text-zinc-500">PV of FCFs</th>
+                <th className="text-right py-2 px-2 text-zinc-500">Terminal Value</th>
+                <th className="text-right py-2 px-2 text-zinc-500">PV of Terminal</th>
+                <th className="text-right py-2 px-2 text-zinc-500 font-bold">DCF Enterprise Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dcf.map((d, i) => (
+                <tr
+                  key={i}
+                  className="border-b border-zinc-800/50 hover:bg-zinc-800/30"
+                >
+                  <td
+                    className="py-2 px-2 font-medium"
+                    style={{ color: CASE_COLORS[d.case_name] || "#fff" }}
+                  >
+                    {d.case_name}
+                  </td>
+                  <td className="text-right py-2 px-2">{pct(d.wacc)}</td>
+                  <td className="text-right py-2 px-2">{pct(d.terminal_growth_rate)}</td>
+                  <td className="text-right py-2 px-2">
+                    ${(d.pv_fcfs / 1e9).toFixed(0)}B
+                  </td>
+                  <td className="text-right py-2 px-2">
+                    ${(d.terminal_value / 1e12).toFixed(2)}T
+                  </td>
+                  <td className="text-right py-2 px-2">
+                    ${(d.pv_terminal_value / 1e12).toFixed(2)}T
+                  </td>
+                  <td className="text-right py-2 px-2 font-bold text-emerald-400">
+                    ${(d.dcf_enterprise_value / 1e12).toFixed(2)}T
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Forecast Output Table */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 overflow-x-auto">
         <h3 className="text-sm font-semibold text-zinc-400 uppercase tracking-wide mb-3">
@@ -194,7 +339,10 @@ export default function ScenarioModel({
                 key={i}
                 className="border-b border-zinc-800/50 hover:bg-zinc-800/30"
               >
-                <td className="py-2 px-2 font-medium" style={{ color: CASE_COLORS[f.case_name] || "#fff" }}>
+                <td
+                  className="py-2 px-2 font-medium"
+                  style={{ color: CASE_COLORS[f.case_name] || "#fff" }}
+                >
                   {f.case_name}
                 </td>
                 <td className="py-2 px-2">{f.year}</td>

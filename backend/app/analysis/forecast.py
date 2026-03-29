@@ -202,6 +202,67 @@ def _get_ev_multiple(case_name: str) -> float:
     return multiples.get(case_name, 7.0)
 
 
+DCF_PARAMS = {
+    "base": {"wacc": 0.095, "terminal_growth": 0.03},
+    "upside": {"wacc": 0.085, "terminal_growth": 0.035},
+    "downside": {"wacc": 0.105, "terminal_growth": 0.02},
+}
+
+
+def compute_dcf(ticker: str, db: Session) -> list[dict]:
+    """Compute DCF valuation per scenario case from stored forecast outputs.
+
+    Uses WACC-discounted projected FCFs + Gordon Growth terminal value on the
+    final year's FCF, then discounts all cash flows back to present value.
+    """
+    outputs = (
+        db.query(ForecastOutput)
+        .filter(ForecastOutput.company_ticker == ticker)
+        .order_by(ForecastOutput.case_name, ForecastOutput.year)
+        .all()
+    )
+    if not outputs:
+        return []
+
+    cases: dict[str, list[ForecastOutput]] = {}
+    for o in outputs:
+        cases.setdefault(o.case_name, []).append(o)
+
+    results = []
+    for case_name, rows in cases.items():
+        params = DCF_PARAMS.get(case_name, DCF_PARAMS["base"])
+        wacc = params["wacc"]
+        g = params["terminal_growth"]
+
+        sorted_rows = sorted(rows, key=lambda x: x.year)
+        fcfs = [r.free_cash_flow or 0 for r in sorted_rows]
+        years = [r.year for r in sorted_rows]
+
+        pv_fcfs = []
+        for i, fcf in enumerate(fcfs):
+            discount_factor = (1 + wacc) ** (i + 1)
+            pv_fcfs.append(fcf / discount_factor)
+
+        terminal_fcf = fcfs[-1]
+        terminal_value = terminal_fcf * (1 + g) / (wacc - g)
+        pv_terminal = terminal_value / ((1 + wacc) ** len(fcfs))
+
+        enterprise_value = sum(pv_fcfs) + pv_terminal
+
+        results.append({
+            "case_name": case_name,
+            "wacc": wacc,
+            "terminal_growth_rate": g,
+            "projected_fcfs": {y: round(f, 0) for y, f in zip(years, fcfs)},
+            "pv_fcfs": round(sum(pv_fcfs), 0),
+            "terminal_value": round(terminal_value, 0),
+            "pv_terminal_value": round(pv_terminal, 0),
+            "dcf_enterprise_value": round(enterprise_value, 0),
+        })
+
+    return sorted(results, key=lambda x: x["dcf_enterprise_value"], reverse=True)
+
+
 if __name__ == "__main__":
     import argparse
     from app.database import SessionLocal
