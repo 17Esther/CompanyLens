@@ -99,3 +99,27 @@ async def generate_report(ticker: str, db: Session = Depends(get_db)):
     from app.ai.workflow import generate_full_report
     result = await generate_full_report(ticker.upper(), db)
     return result
+
+
+@router.post("/{ticker}/generate-agentic")
+async def generate_agentic_report(ticker: str, db: Session = Depends(get_db)):
+    from app.ai.agent import run_agent_memo
+    result = await run_agent_memo(ticker.upper(), db)
+    return result
+
+
+@router.post("/{ticker}/evaluate")
+async def evaluate_latest_report(ticker: str, db: Session = Depends(get_db)):
+    from app.ai.evaluation import evaluate_memo
+    report = (
+        db.query(GeneratedReport)
+        .filter(
+            GeneratedReport.company_ticker == ticker.upper(),
+            GeneratedReport.report_type == "memo",
+        )
+        .order_by(GeneratedReport.generated_at.desc())
+        .first()
+    )
+    if not report:
+        raise HTTPException(status_code=404, detail=f"No memo found for {ticker}")
+    return evaluate_memo(report.id, db)

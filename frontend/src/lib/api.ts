@@ -120,6 +120,18 @@ export interface GeneratedReport {
   citations_json?: string;
   generated_at?: string;
   model_used?: string;
+  evaluation_json?: string;
+}
+
+export interface MemoEvaluation {
+  factual_grounding: number;
+  citation_coverage: number;
+  completeness: number;
+  analytical_depth: number;
+  professional_tone: number;
+  overall_score: number;
+  strengths: string[];
+  improvements: string[];
 }
 
 export const api = {
@@ -136,14 +148,16 @@ export const api = {
     fetchAPI<MarketData[]>(`/api/analysis/market/${ticker}`),
 
   getScenarios: (ticker: string) =>
-    fetchAPI<{ assumptions: ScenarioAssumptions[]; forecasts: ForecastOutput[]; dcf: DCFResult[] }>(
-      `/api/analysis/scenarios/${ticker}`
-    ),
+    fetchAPI<{
+      assumptions: ScenarioAssumptions[];
+      forecasts: ForecastOutput[];
+      dcf: DCFResult[];
+    }>(`/api/analysis/scenarios/${ticker}`),
 
   runPipeline: (ticker: string) =>
     fetchAPI<{ status: string; run_id: string }>(
       `/api/pipeline/run/${ticker}`,
-      { method: "POST" }
+      { method: "POST" },
     ),
 
   getPipelineStatus: (runId: string) =>
@@ -155,24 +169,36 @@ export const api = {
   runForecast: (ticker: string) =>
     fetchAPI<Record<string, unknown>>(
       `/api/analysis/scenarios/${ticker}/run`,
-      { method: "POST" }
+      { method: "POST" },
     ),
 
   generateReport: (ticker: string) =>
     fetchAPI<{ content_md: string; citations: unknown[]; run_id: string }>(
       `/api/reports/${ticker}/generate`,
-      { method: "POST" }
+      { method: "POST" },
     ),
+
+  generateAgenticReport: (ticker: string) =>
+    fetchAPI<{
+      content_md: string;
+      citations: unknown[];
+      run_id: string;
+      tool_trace: unknown[];
+    }>(`/api/reports/${ticker}/generate-agentic`, { method: "POST" }),
 
   getLatestReport: (ticker: string) =>
     fetchAPI<GeneratedReport>(`/api/reports/${ticker}/latest`),
 
+  evaluateReport: (ticker: string) =>
+    fetchAPI<MemoEvaluation>(`/api/reports/${ticker}/evaluate`, {
+      method: "POST",
+    }),
+
   updateAssumptions: (ticker: string, assumptions: ScenarioAssumptions[]) =>
     fetchAPI<Record<string, unknown>>(
       `/api/analysis/scenarios/${ticker}/assumptions`,
-      { method: "PUT", body: JSON.stringify(assumptions) }
+      { method: "PUT", body: JSON.stringify(assumptions) },
     ),
 
-  getReportPdfUrl: (ticker: string) =>
-    `${API_BASE}/api/reports/${ticker}/pdf`,
+  getReportPdfUrl: (ticker: string) => `${API_BASE}/api/reports/${ticker}/pdf`,
 };

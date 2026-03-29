@@ -17,6 +17,7 @@ from app.ingestion.sec_edgar import fetch_sec_financials
 from app.ingestion.google_kpis import load_google_kpis
 from app.ingestion.google_financials import load_google_financials
 from app.ingestion.web_scraper import fetch_web_content
+from app.ai.rag import chunk_and_index
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def run_full_pipeline(ticker: str, run_id: str, db: Session | None = None):
         ("load_curated_financials", lambda: load_google_financials(ticker, db)),
         ("load_kpis", lambda: load_google_kpis(ticker, db)),
         ("fetch_web_content", lambda: fetch_web_content(ticker, db)),
+        ("chunk_documents", lambda: chunk_and_index(ticker, db)),
     ]
 
     for i, (step_name, step_fn) in enumerate(steps, 1):

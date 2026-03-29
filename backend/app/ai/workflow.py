@@ -52,7 +52,6 @@ class PositioningAnalysis(BaseModel):
     geographic_presence: str
     strategic_direction: str
     key_risks: list[str]
-    sources_used: list[str]
 
 
 def _init_gemini():
@@ -114,12 +113,72 @@ def _format_positioning_markdown(analysis: PositioningAnalysis) -> str:
     lines.append("")
     lines.append(f"**Strategic Direction:** {analysis.strategic_direction}")
     lines.append("")
-    lines.append("**Key Risks:**")
-    for risk in analysis.key_risks:
-        lines.append(f"- {risk}")
-    lines.append("")
-    lines.append(f"*Sources: {', '.join(analysis.sources_used)}*")
+    if analysis.key_risks:
+        lines.append("**Key Risks:**")
+        for risk in analysis.key_risks:
+            lines.append(f"- {risk}")
     return "\n".join(lines)
+
+
+def _build_canonical_citations(ticker: str) -> list[dict]:
+    """Four deduplicated canonical source entries for citations_json."""
+    return [
+        {"tag": "SEC", "label": "SEC XBRL company facts", "url": "https://data.sec.gov/"},
+        {"tag": "IR", "label": "Alphabet Investor Relations", "url": "https://abc.xyz/investor/"},
+        {"tag": "Website", "label": "About Google / official website", "url": "https://about.google/"},
+        {
+            "tag": "Market",
+            "label": "Yahoo Finance (via yfinance)",
+            "url": f"https://finance.yahoo.com/quote/{ticker}/",
+        },
+    ]
+
+
+def _build_sources_footer(ticker: str, market_date: str, generation_ts: str, model_name: str) -> str:
+    """Deterministic Sources + Data Freshness + Disclaimer block appended in code."""
+    yahoo_url = f"https://finance.yahoo.com/quote/{ticker}/"
+    return f"""
+
+## Sources
+
+| Tag | Source | Link |
+|-----|--------|------|
+| [SEC] | SEC EDGAR XBRL company facts | [data.sec.gov](https://data.sec.gov/) |
+| [IR] | Alphabet Investor Relations | [abc.xyz/investor](https://abc.xyz/investor/) |
+| [Website] | About Google / official website | [about.google](https://about.google/) |
+| [Market] | Yahoo Finance (via yfinance library) | [{ticker}]({yahoo_url}) |
+
+> **Note on [Market] data:** Price and market-cap figures are end-of-day aggregates
+> retrieved via the open-source **yfinance** library from **Yahoo Finance**.
+> Yahoo Finance is a third-party aggregator — verify material figures against
+> exchange or issuer filings.
+
+## Data Freshness
+
+- Market data as of: {market_date}
+- Memo generated: {generation_ts}
+- All figures in USD unless noted
+
+## Disclaimer
+
+This memo is generated for educational and analytical purposes as part of a hackathon project.
+It does not constitute investment advice. All projections are scenario-based estimates, not predictions.
+AI model: {model_name}.
+"""
+
+
+def _strip_model_footer(memo_body: str) -> str:
+    """Truncate from first model-echoed Sources/Data Freshness/Disclaimer heading."""
+    text = memo_body.strip()
+    lower = text.lower()
+    cut: int | None = None
+    for label in ("\n## sources", "\n## data freshness", "\n## disclaimer"):
+        p = lower.find(label)
+        if p >= 0:
+            cut = p if cut is None else min(cut, p)
+    if cut is not None:
+        text = text[:cut].rstrip()
+    return text
 
 
 async def generate_full_report(ticker: str, db: Session) -> dict:
@@ -272,27 +331,37 @@ async def generate_full_report(ticker: str, db: Session) -> dict:
         advisory = "Advisory recommendations unavailable."
         _log_ai_step(db, ticker, run_id, 5, "advisory", "failed", started, error=str(e))
 
-    # Step 6: Compile final memo
+    # Metadata for footer
+    generation_ts = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+    market_date = market.date.isoformat() if market else "N/A"
+
+    # Step 6: Compile final memo (model writes body; footer appended in code)
     started = datetime.utcnow()
     try:
-        memo = _call_gemini(model, MEMO_PROMPT.format(
+        memo_body = _call_gemini(model, MEMO_PROMPT.format(
             company_name=company_name, ticker=ticker,
             positioning=positioning,
             financial_analysis=financial_analysis,
             scenario_commentary=scenario_commentary,
             advisory=advisory,
         ))
+        memo = _strip_model_footer(memo_body) + _build_sources_footer(
+            ticker, market_date, generation_ts, MODEL_NAME
+        )
         _log_ai_step(db, ticker, run_id, 6, "compile_memo", "completed", started,
                      f"Generated memo: {len(memo)} chars")
     except Exception as e:
-        memo = f"# {company_name} — Investor Memo\n\n## Positioning\n{positioning}\n\n## Financial Analysis\n{financial_analysis}\n\n## Scenarios\n{scenario_commentary}\n\n## Advisory\n{advisory}"
+        memo_body = (
+            f"# {company_name} — Investor Memo\n\n"
+            f"## Positioning\n{positioning}\n\n"
+            f"## Financial Analysis\n{financial_analysis}\n\n"
+            f"## Scenarios\n{scenario_commentary}\n\n"
+            f"## Advisory\n{advisory}"
+        )
+        memo = memo_body + _build_sources_footer(ticker, market_date, generation_ts, MODEL_NAME)
         _log_ai_step(db, ticker, run_id, 6, "compile_memo", "failed", started, error=str(e))
 
-    citations = [
-        {"type": d.doc_type, "url": d.source_url}
-        for d in web_docs
-    ]
-    citations.append({"type": "market_data", "url": "yfinance"})
+    citations = _build_canonical_citations(ticker)
 
     report = GeneratedReport(
         company_ticker=ticker,

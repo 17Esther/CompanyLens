@@ -26,3 +26,19 @@ def get_db():
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    _run_migrations()
+
+
+def _run_migrations():
+    """Apply additive schema migrations. Safe to run repeatedly."""
+    from sqlalchemy import text
+    migrations = [
+        "ALTER TABLE generated_reports ADD COLUMN evaluation_json TEXT",
+    ]
+    with engine.connect() as conn:
+        for sql in migrations:
+            try:
+                conn.execute(text(sql))
+                conn.commit()
+            except Exception:
+                pass

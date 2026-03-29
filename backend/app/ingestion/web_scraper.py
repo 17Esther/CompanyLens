@@ -46,11 +46,17 @@ def _extract_text(html: str) -> str:
 
 def fetch_web_content(ticker: str, db: Session) -> dict:
     """Fetch public web pages for the company and store as source documents."""
-    pages = ALPHABET_PAGES if ticker == "GOOGL" else {}
+    if ticker == "GOOGL":
+        pages = ALPHABET_PAGES
+    else:
+        profile = db.query(CompanyProfile).filter(CompanyProfile.ticker == ticker).first()
+        pages = {}
+        if profile and profile.website:
+            pages["website"] = {"url": profile.website, "doc_type": "website"}
 
     if not pages:
-        logger.warning(f"No web pages configured for {ticker}")
-        return {"pages_fetched": 0}
+        logger.info(f"No web pages available for {ticker}, skipping web scrape")
+        return {"pages_fetched": 0, "note": "No URLs configured for this ticker"}
 
     results = []
     for name, page_info in pages.items():

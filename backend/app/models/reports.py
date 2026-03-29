@@ -19,6 +19,7 @@ class GeneratedReport(Base):
     generated_at = Column(DateTime, default=datetime.utcnow)
     model_used = Column(String(100))
     pipeline_log_json = Column(Text)
+    evaluation_json = Column(Text)
 
 
 class GeneratedReportSchema(BaseModel):
@@ -31,8 +32,21 @@ class GeneratedReportSchema(BaseModel):
     generated_at: Optional[datetime] = None
     model_used: Optional[str] = None
     pipeline_log_json: Optional[str] = None
+    evaluation_json: Optional[str] = None
 
     model_config = {"from_attributes": True}
+
+
+class DocumentChunk(Base):
+    __tablename__ = "document_chunks"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_ticker = Column(String(10), nullable=False, index=True)
+    source_doc_id = Column(Integer)
+    chunk_text = Column(Text, nullable=False)
+    chunk_index = Column(Integer, nullable=False)
+    doc_type = Column(String(50))
+    source_url = Column(String(1000))
 
 
 class PipelineLog(Base):

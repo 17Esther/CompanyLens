@@ -12,9 +12,9 @@ CompanyLens is a full-stack application with a clear pipeline architecture:
 
 **Financial Model** takes historical data (total revenue, segment revenue, margins) and projects 3 years forward under Base, Upside, and Downside scenarios. The model is segment-aware — it independently forecasts Google Search, YouTube, Google Cloud, and Other Google revenue with distinct growth assumptions for each segment.
 
-**AI Workflow (Gemini)** runs a 6-step observable pipeline: gather context → generate positioning summary → analyze financials → comment on scenarios → write advisory recommendations → compile final investor memo. Every step is logged with timing, input/output summaries, and error states.
+**AI Workflow (Gemini)** supports two modes: (1) a **sequential pipeline** that runs 6 observable steps (gather context → positioning → financials → scenarios → advisory → memo), and (2) an **agentic mode** where Gemini autonomously calls tools (RAG document search, financial summary, segment KPIs, market data, DCF valuation, forecast scenarios) in a ReAct-style loop to gather data and produce the memo. Both modes log every step/tool call with timing, input/output summaries, and error states. A **self-evaluation** step scores the generated memo on 5 quality dimensions.
 
-**Frontend (Next.js + Recharts)** provides four dashboard views: Company Overview, Historical Financials (charts), Scenario Model (assumptions + forecasts), and Generated Investor Memo (Markdown with source citations). The dashboard auto-loads existing data on mount and supports full pipeline re-runs.
+**Frontend (Next.js + Recharts)** provides four dashboard views: Company Overview, Historical Financials (charts), Scenario Model (assumptions + forecasts), and Generated Investor Memo (Markdown with source citations). A **multi-company ticker input** lets users analyze any US-listed company (with curated depth for GOOGL). Users can toggle between **Standard** and **Agentic** memo generation modes, and run **AI quality evaluation** on generated memos.
 
 ```
 CompanyLens/
@@ -26,7 +26,7 @@ CompanyLens/
 │       ├── models/            # Pydantic schemas + SQLAlchemy ORM models
 │       ├── ingestion/         # Data pipeline (SEC, yfinance, web, segment KPIs)
 │       ├── analysis/          # Historical processing + 3-case segment forecast
-│       ├── ai/                # Multi-step Gemini workflow + prompts
+│       ├── ai/                # Agentic + sequential Gemini workflows, RAG, evaluation
 │       └── routers/           # API endpoints
 │   └── tests/                 # pytest test suite (API, forecast, data integrity)
 ├── frontend/                  # Next.js 16 + Tailwind v4 + Recharts
@@ -47,7 +47,7 @@ CompanyLens/
 
 ```bash
 # Clone the repo
-git clone https://github.com/YOUR_USERNAME/CompanyLens.git
+git clone https://github.com/17Esther/CompanyLens.git
 cd CompanyLens
 
 # Create .env from template
@@ -115,7 +115,8 @@ docker-compose up --build
 | Market data | yfinance |
 | Web parsing | BeautifulSoup + lxml |
 | HTTP client | httpx |
-| AI model | Google Gemini 2.5 Flash (with structured JSON output) |
+| AI model | Google Gemini 2.5 Flash (structured JSON output + function calling) |
+| Document retrieval | scikit-learn (TF-IDF + cosine similarity for RAG) |
 | Frontend framework | Next.js 16 (App Router) |
 | Styling | Tailwind CSS |
 | Charts | Recharts |
@@ -165,27 +166,45 @@ Users can edit scenario assumptions directly in the UI. Changes are saved to the
 
 ## AI Approach
 
-The AI layer uses Google Gemini in a 6-step observable pipeline. Notably, the **positioning step** uses Gemini's structured JSON output with a Pydantic schema (`PositioningAnalysis`) to extract typed fields — business model, competitive moat, revenue streams, risks, and sources — rather than relying on free-form text. This structured data is then formatted into Markdown for the final memo, demonstrating how to combine LLM generation with typed extraction and validation.
+### Two Generation Modes
 
-Other steps (financial analysis, scenario commentary, advisory, memo compilation) use standard text generation with detailed prompts that enforce source citation and analytical structure.
+**Sequential Pipeline (Standard):** A 6-step observable pipeline where each step runs in order: gather context → positioning (structured JSON) → financial analysis → scenario commentary → advisory → memo compilation.
+
+**Agentic Mode (Tool Calling):** A ReAct-style agent loop where Gemini autonomously decides which tools to call and in what order. Available tools:
+- `search_documents` — RAG search over ingested company documents (TF-IDF retrieval)
+- `get_financial_summary` — historical revenue, margins, growth rates
+- `get_segment_kpis` — segment-level revenue breakdowns
+- `get_market_data` — current stock price and market cap
+- `get_dcf_valuation` — DCF valuations per scenario
+- `get_forecast_scenarios` — forecast outputs and assumptions
+
+Every tool call is logged to `pipeline_logs` with timing, arguments, and result previews for full observability.
+
+### RAG (Retrieval-Augmented Generation)
+
+Source documents (SEC filings, web content, IR data) are chunked into overlapping segments (~1500 chars with 300-char overlap) during ingestion. The agent's `search_documents` tool uses TF-IDF vectors + cosine similarity (scikit-learn) to retrieve the most relevant chunks for a given query, grounding the memo in real company data.
+
+### Structured Output & Evaluation
+
+The **positioning step** uses Gemini's structured JSON output with a Pydantic schema (`PositioningAnalysis`) to extract typed fields. A **self-evaluation step** scores the generated memo on 5 dimensions (factual grounding, citation coverage, completeness, analytical depth, professional tone) using Gemini's structured output to return a typed `MemoEvaluation` with scores, strengths, and improvement suggestions.
 
 ## Limitations
 
-- **Single company scope:** Built and optimised for Alphabet/Google (GOOGL). The SEC EDGAR fetcher works for any US-listed company, but the curated segment KPI loaders and web scraper URLs are GOOGL-specific. Extending to other companies requires adding company-specific KPI data sources.
+- **Curated segment KPIs are GOOGL-specific:** The SEC EDGAR fetcher and yfinance work for any US-listed company, but segment-level KPIs (Search, YouTube, Cloud) are curated for Alphabet. Other companies get SEC + market data + web content, but without segment breakdowns.
 - **Segment KPI data:** Alphabet segment breakdowns are curated from public 10-K filings, not dynamically scraped. Adding new fiscal years requires manual update to `google_kpis.py` and `google_financials.py`.
-- **Financial model simplicity:** The model uses top-line segment drivers, not a full DCF or LBO. This is intentional — the model is designed to be understandable and auditable.
-- **AI grounding:** The memo is grounded in retrieved data and model outputs, but LLM hallucination risk remains. All major claims cite source type. The structured output step adds type safety but doesn't eliminate this risk.
+- **RAG retrieval:** Uses TF-IDF rather than semantic embeddings. Effective for keyword-rich financial documents but may miss conceptual matches. A production system would use embedding-based retrieval.
+- **AI grounding:** The memo is grounded in retrieved data and model outputs, but LLM hallucination risk remains. All major claims cite source type. The structured output + RAG + evaluation steps reduce but don't eliminate this risk.
 - **Currency:** All figures in USD (Alphabet's reporting currency).
 
 ## What I'd Do With Another Week
 
-1. Dynamic segment data extraction from Alphabet 10-K PDFs using document parsing
+1. Dynamic segment data extraction from 10-K PDFs using document parsing (for any company)
 2. Peer comparison (Microsoft, Amazon, Meta) across Cloud and advertising segments
 3. PowerPoint export of the investor memo
-4. Evaluation framework to score AI output quality
-5. Multi-company support with automatic CIK lookup
+4. Embedding-based RAG retrieval (replacing TF-IDF with Gemini embeddings for semantic search)
+5. Full integration tests with mocked Gemini responses
 6. Antitrust scenario modeling (DOJ/EU regulatory impact on Search)
-7. Full integration tests with mocked Gemini responses
+7. Agent planning traces visualized in the UI (interactive tool-call graph)
 
 ## Why Alphabet (Google)
 

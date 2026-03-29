@@ -15,7 +15,7 @@ from app.models.scenarios import (
     ForecastOutput,
     ForecastOutputSchema,
 )
-from app.models.reports import GeneratedReport, GeneratedReportSchema, PipelineLog, PipelineLogSchema
+from app.models.reports import GeneratedReport, GeneratedReportSchema, PipelineLog, PipelineLogSchema, DocumentChunk
 
 __all__ = [
     "CompanyProfile", "CompanyProfileSchema",
@@ -27,4 +27,5 @@ __all__ = [
     "ForecastOutput", "ForecastOutputSchema",
     "GeneratedReport", "GeneratedReportSchema",
     "PipelineLog", "PipelineLogSchema",
+    "DocumentChunk",
 ]
