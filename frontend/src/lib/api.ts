@@ -201,4 +201,10 @@ export const api = {
     ),
 
   getReportPdfUrl: (ticker: string) => `${API_BASE}/api/reports/${ticker}/pdf`,
+
+  getExcelModelUrl: (ticker: string) =>
+    `${API_BASE}/api/reports/${ticker}/excel-model`,
+
+  getOnePagerUrl: (ticker: string) =>
+    `${API_BASE}/api/reports/${ticker}/one-pager`,
 };

@@ -188,6 +188,13 @@ Source documents (SEC filings, web content, IR data) are chunked into overlappin
 
 The **positioning step** uses Gemini's structured JSON output with a Pydantic schema (`PositioningAnalysis`) to extract typed fields. A **self-evaluation step** scores the generated memo on 5 dimensions (factual grounding, citation coverage, completeness, analytical depth, professional tone) using Gemini's structured output to return a typed `MemoEvaluation` with scores, strengths, and improvement suggestions.
 
+### Structured Exports
+
+Beyond the AI-generated investor memo, the platform produces two additional structured outputs:
+
+- **Excel Financial Model** — A multi-sheet `.xlsx` workbook (Company Profile, Historical Financials, Segment KPIs, Scenario Assumptions, Forecast Output, DCF Valuation) downloadable from the Scenarios tab. Judges (or analysts) can open, audit, and extend the model in Excel.
+- **Corporate One-Pager** — A print-ready HTML summary with key metrics, segment breakdown, historical financials, forecast scenarios, and DCF valuation on a single page. Opens in a new tab for `Ctrl+P` → PDF export.
+
 ## Limitations
 
 - **Curated segment KPIs are GOOGL-specific:** The SEC EDGAR fetcher and yfinance work for any US-listed company, but segment-level KPIs (Search, YouTube, Cloud) are curated for Alphabet. Other companies get SEC + market data + web content, but without segment breakdowns.
@@ -200,7 +207,7 @@ The **positioning step** uses Gemini's structured JSON output with a Pydantic sc
 
 1. Dynamic segment data extraction from 10-K PDFs using document parsing (for any company)
 2. Peer comparison (Microsoft, Amazon, Meta) across Cloud and advertising segments
-3. PowerPoint export of the investor memo
+3. PowerPoint slide-deck export of the investor memo
 4. Embedding-based RAG retrieval (replacing TF-IDF with Gemini embeddings for semantic search)
 5. Full integration tests with mocked Gemini responses
 6. Antitrust scenario modeling (DOJ/EU regulatory impact on Search)

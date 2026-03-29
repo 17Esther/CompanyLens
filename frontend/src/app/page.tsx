@@ -366,6 +366,7 @@ export default function Home() {
             dcf={dcf}
             onSaveAssumptions={saveAssumptions}
             isSaving={assumptionsSaving}
+            ticker={ticker}
           />
         )}
 

@@ -205,14 +205,24 @@ export default function MemoViewer({
                 </div>
               )}
               {ticker && (
-                <button
-                  onClick={() =>
-                    window.open(api.getReportPdfUrl(ticker), "_blank")
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs text-zinc-300 font-medium transition-colors"
-                >
-                  Download PDF
-                </button>
+                <>
+                  <button
+                    onClick={() =>
+                      window.open(api.getOnePagerUrl(ticker), "_blank")
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-medium transition-colors"
+                  >
+                    One-Pager
+                  </button>
+                  <button
+                    onClick={() =>
+                      window.open(api.getReportPdfUrl(ticker), "_blank")
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs text-zinc-300 font-medium transition-colors"
+                  >
+                    Download PDF
+                  </button>
+                </>
               )}
               <div className="text-xs text-zinc-500 text-right">
                 {report.model_used && <p>Model: {report.model_used}</p>}

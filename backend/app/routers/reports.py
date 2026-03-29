@@ -1,6 +1,6 @@
 import markdown as md
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -123,3 +123,24 @@ async def evaluate_latest_report(ticker: str, db: Session = Depends(get_db)):
     if not report:
         raise HTTPException(status_code=404, detail=f"No memo found for {ticker}")
     return evaluate_memo(report.id, db)
+
+
+@router.get("/{ticker}/excel-model")
+def download_excel_model(ticker: str, db: Session = Depends(get_db)):
+    """Download a multi-sheet Excel financial model workbook."""
+    from app.exports.excel_model import generate_excel_model
+    buf = generate_excel_model(ticker.upper(), db)
+    filename = f"{ticker.upper()}_financial_model.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{ticker}/one-pager")
+def get_one_pager(ticker: str, db: Session = Depends(get_db)):
+    """Return a print-ready corporate one-pager HTML summary."""
+    from app.exports.one_pager import generate_one_pager_html
+    html = generate_one_pager_html(ticker.upper(), db)
+    return HTMLResponse(content=html)

@@ -11,7 +11,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { ForecastOutput, ScenarioAssumptions, DCFResult } from "@/lib/api";
+import { ForecastOutput, ScenarioAssumptions, DCFResult, api } from "@/lib/api";
 
 const CASE_COLORS: Record<string, string> = {
   upside: "#10b981",
@@ -41,12 +41,14 @@ export default function ScenarioModel({
   dcf,
   onSaveAssumptions,
   isSaving,
+  ticker,
 }: {
   forecasts: ForecastOutput[];
   assumptions: ScenarioAssumptions[];
   dcf?: DCFResult[];
   onSaveAssumptions?: (updated: ScenarioAssumptions[]) => void;
   isSaving?: boolean;
+  ticker?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ScenarioAssumptions[]>([]);
@@ -310,6 +312,31 @@ export default function ScenarioModel({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Export Buttons */}
+      {ticker && forecasts.length > 0 && (
+        <div className="flex gap-3">
+          <a
+            href={api.getExcelModelUrl(ticker)}
+            download
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm text-white font-medium transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
+            </svg>
+            Download Excel Model
+          </a>
+          <button
+            onClick={() => window.open(api.getOnePagerUrl(ticker), "_blank")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm text-white font-medium transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd" />
+            </svg>
+            Corporate One-Pager
+          </button>
         </div>
       )}
 
