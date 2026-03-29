@@ -6,15 +6,13 @@ An Alphabet (Google)-focused corporate finance copilot that ingests public compa
 
 ## Architecture
 
-CompanyLens is a full-stack application with a clear pipeline architecture:
+CompanyLens is a **single-page Next.js app** talking to a **FastAPI** backend over JSON (`NEXT_PUBLIC_API_URL`, default `http://localhost:8000`). On startup the API initializes **SQLite** (path from `DATABASE_URL` in `.env`) and mounts routers under `/api` for company profiles, ingestion pipeline status, analysis (financials, KPIs, market, scenarios + DCF), and reports (memo generation, PDF-style HTML, Excel model, one-pager). The browser loads data by ticker; **Run Pipeline** kicks off asynchronous ingestion on the server, which writes structured rows keyed by `company_ticker`.
 
-**Backend (FastAPI + SQLite + Pydantic)** handles data ingestion, storage, financial modeling, and AI orchestration. The pipeline runs in discrete, logged steps: fetch market data → pull SEC EDGAR filings → load curated segment KPIs → scrape official web content. Each step is recorded in `pipeline_logs` for full observability.
+**Data and modeling** live in one place: ingestion modules fetch market prices, SEC XBRL facts, curated Alphabet segment tables, and optional web text into SQLAlchemy models (`company_profiles`, `historical_financials`, `historical_kpis`, `market_data`, `source_documents`, `document_chunks`, etc.). The **forecast engine** reads the latest historical financials and segment KPIs, applies stored **Base / Upside / Downside** assumptions, writes `forecast_outputs`, and **`compute_dcf`** derives scenario DCFs from projected free cash flows. The same database backs **structured exports** (multi-sheet Excel via `openpyxl`, HTML one-pager) and the REST API the UI consumes.
 
-**Financial Model** takes historical data (total revenue, segment revenue, margins) and projects 3 years forward under Base, Upside, and Downside scenarios. The model is segment-aware — it independently forecasts Google Search, YouTube, Google Cloud, and Other Google revenue with distinct growth assumptions for each segment.
+**AI** is optional for browsing charts but required for memo generation and evaluation. A **multi-step workflow** runs Gemini calls in sequence with each step logged to `pipeline_logs` (`ai_*` prefixes). **Agentic** mode uses Gemini function calling against tools that read the DB and RAG index; each tool invocation is also logged. **RAG** chunks ingested documents and retrieves with TF–IDF + cosine similarity. This design keeps ingestion, modeling, and generation **decoupled** but **linked** through the shared database and observable logs.
 
-**AI Workflow (Gemini)** supports two modes: (1) a **sequential pipeline** that runs 6 observable steps (gather context → positioning → financials → scenarios → advisory → memo), and (2) an **agentic mode** where Gemini autonomously calls tools (RAG document search, financial summary, segment KPIs, market data, DCF valuation, forecast scenarios) in a ReAct-style loop to gather data and produce the memo. Both modes log every step/tool call with timing, input/output summaries, and error states. A **self-evaluation** step scores the generated memo on 5 quality dimensions.
-
-**Frontend (Next.js + Recharts)** provides four dashboard views: Company Overview, Historical Financials (charts), Scenario Model (assumptions + forecasts), and Generated Investor Memo (Markdown with source citations). A **multi-company ticker input** lets users analyze any US-listed company (with curated depth for GOOGL). Users can toggle between **Standard** and **Agentic** memo generation modes, and run **AI quality evaluation** on generated memos.
+**Repository layout:**
 
 ```
 CompanyLens/
@@ -27,6 +25,7 @@ CompanyLens/
 │       ├── ingestion/         # Data pipeline (SEC, yfinance, web, segment KPIs)
 │       ├── analysis/          # Historical processing + 3-case segment forecast
 │       ├── ai/                # Agentic + sequential Gemini workflows, RAG, evaluation
+│       ├── exports/           # Excel model + corporate one-pager HTML builders
 │       └── routers/           # API endpoints
 │   └── tests/                 # pytest test suite (API, forecast, data integrity)
 ├── frontend/                  # Next.js 16 + Tailwind v4 + Recharts
@@ -50,31 +49,45 @@ CompanyLens/
 git clone https://github.com/17Esther/CompanyLens.git
 cd CompanyLens
 
-# Create .env from template
+# Create .env from template (repo root — used by Docker Compose and referenced by backend)
 cp .env.example .env
-# Edit .env and add your GEMINI_API_KEY
+```
 
-# Backend
+Edit `.env` with at least:
+
+| Variable | Purpose |
+|----------|---------|
+| `GEMINI_API_KEY` | Required for **Generate Memo**, agentic mode, and **Evaluate Quality** |
+| `SEC_EDGAR_USER_AGENT` | Required for **Run Pipeline** SEC step — must be a descriptive string with **your name and email** (SEC policy) |
+| `DATABASE_URL` | Optional; default `sqlite:///./data/companylens.db` (ensure `data/` exists or use Docker volume) |
+
+```bash
+# Backend (from repo root)
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r backend/requirements.txt
 
 # Frontend
 cd frontend && npm install && cd ..
 ```
 
-### Run
+### Run (local)
 
 ```bash
-# Terminal 1 — Backend
+# Terminal 1 — Backend (port 8000)
 source .venv/bin/activate
-cd backend && uvicorn app.main:app --reload --port 8000
+cd backend && uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-# Terminal 2 — Frontend
+# Terminal 2 — Frontend (port 3000)
 cd frontend && npm run dev
 ```
 
-Open http://localhost:3000. Click **Run Pipeline** → **Build Forecast** → **Generate Memo**.
+- **UI:** http://localhost:3000  
+- **API docs:** http://127.0.0.1:8000/docs
+
+**Typical flow:** **Load** `GOOGL` → **Run Pipeline** → **Build Forecast** → **Generate Memo**. Charts and exports work without Gemini; memo and evaluation require a valid `GEMINI_API_KEY`.
+
+**Frontend API base URL:** The app uses `NEXT_PUBLIC_API_URL` if set (e.g. Docker); otherwise it calls `http://localhost:8000`. For Docker, Compose sets `NEXT_PUBLIC_API_URL=http://backend:8000` for server-side use; the browser still uses published ports **3000** (UI) and **8000** (API) on the host.
 
 ### Run Tests
 
@@ -99,10 +112,20 @@ docker-compose up --build
 
 | Source | What | How |
 |--------|------|-----|
-| SEC EDGAR | Historical financials (revenue, margins, cash flow) | XBRL company facts JSON API |
+| SEC EDGAR | Historical financials (revenue, margins, cash flow) | XBRL company facts JSON API (`data.sec.gov`) |
 | Alphabet Investor Relations | Segment KPIs (Search, YouTube, Cloud, Subs/Platforms revenue, TAC) | Curated from official 10-K filings and earnings releases |
 | Alphabet / Google Website | Brand & positioning context | Official public pages (abc.xyz, about.google) |
-| yfinance | Stock price, market cap | Python library (public market data) |
+| yfinance | Stock price, market cap | Python library wrapping Yahoo Finance–style public market data |
+
+## Third-party data, APIs, and respectful use
+
+- **SEC EDGAR** — Public JSON endpoints only (`data.sec.gov`). The app sends a **`User-Agent` header** identifying you (name + contact email), as [SEC fair access policy](https://www.sec.gov/os/webmaster-faq#code-support) requires. No SEC API key; add a small delay between requests in code. Do not overload EDGAR; this project is for light, educational traffic.
+- **yfinance** — Unofficial access to market data surfaced on Yahoo Finance. It is convenient for hackathon demos but **not** an official Yahoo API; behavior and availability can change. Use reasonable request volume; do not rely on it for production compliance without a licensed data vendor.
+- **Google Gemini** — Memo generation and evaluation call the **Gemini API** using `GEMINI_API_KEY`. Usage is subject to [Google AI / Gemini terms](https://ai.google.dev/terms). Keys must not be committed; keep them in `.env`.
+- **Web scraping** — Only **official, public** investor and corporate pages configured in code (low volume, same domains you would open in a browser). Prefer APIs and published filings where possible; respect `robots.txt` and site terms if you extend URL lists.
+- **Curated tables** — Segment and supplemental financial series in the repo are **manually transcribed from public filings** for reproducibility, not scraped from paywalled sources.
+
+**Attribution:** Outputs should cite or label data by source type (SEC, IR, market, model). The app is not affiliated with the SEC, Alphabet, or Yahoo.
 
 ## Libraries, APIs & AI Models
 
@@ -122,6 +145,7 @@ docker-compose up --build
 | Charts | Recharts |
 | Markdown rendering | react-markdown + remark-gfm |
 | PDF export | markdown (Python) + browser print |
+| Excel export | openpyxl (`.xlsx` financial model) |
 | CI/CD | GitHub Actions |
 
 ## Financial Model
@@ -197,11 +221,14 @@ Beyond the AI-generated investor memo, the platform produces two additional stru
 
 ## Limitations
 
-- **Curated segment KPIs are GOOGL-specific:** The SEC EDGAR fetcher and yfinance work for any US-listed company, but segment-level KPIs (Search, YouTube, Cloud) are curated for Alphabet. Other companies get SEC + market data + web content, but without segment breakdowns.
-- **Segment KPI data:** Alphabet segment breakdowns are curated from public 10-K filings, not dynamically scraped. Adding new fiscal years requires manual update to `google_kpis.py` and `google_financials.py`.
-- **RAG retrieval:** Uses TF-IDF rather than semantic embeddings. Effective for keyword-rich financial documents but may miss conceptual matches. A production system would use embedding-based retrieval.
-- **AI grounding:** The memo is grounded in retrieved data and model outputs, but LLM hallucination risk remains. All major claims cite source type. The structured output + RAG + evaluation steps reduce but don't eliminate this risk.
-- **Currency:** All figures in USD (Alphabet's reporting currency).
+- **Issuer scope:** The **demo path is built for Alphabet (`GOOGL`)** — curated segment KPIs, segment forecast drivers, and IR/web targets match Google’s reporting. The UI accepts any ticker string, but **forecast + segment charts need GOOGL-shaped KPI data**; other tickers are not fully supported without extending loaders and the model.
+- **SEC / CIK:** XBRL fetch uses the company profile’s **CIK** when present; if CIK is missing, ingestion may fall back to a **hard-coded Alphabet CIK** in code — so you must not assume SEC data is correct for arbitrary tickers until CIK resolution is implemented per symbol.
+- **Financial model:** The engine is a **simplified segment revenue roll-forward** with margin and FCF heuristics plus **EV/Revenue multiples** and a **DCF** block — not a full three-statement linked model. Multiples and WACC/terminal assumptions are **illustrative** for the hackathon, not a valuation opinion.
+- **Segment KPI data:** Alphabet segment breakdowns are **curated from public 10-Ks**, not dynamically scraped. New fiscal years require edits to `google_kpis.py` / `google_financials.py`.
+- **RAG retrieval:** Uses **TF–IDF**, not embedding search — strong on keyword overlap, weaker on paraphrase. Production systems would typically use vector embeddings.
+- **AI grounding:** Memos are grounded in DB + retrieval, but **LLM hallucination** is still possible. Treat narrative and advisory text as **draft analysis**, verify figures against filings, and use citations as audit hints, not proof.
+- **Currency:** Figures are **USD** where sourced from Alphabet reporting.
+- **CORS:** Backend allows `http://localhost:3000` only; change `main.py` if you deploy to another origin.
 
 ## What I'd Do With Another Week
 
