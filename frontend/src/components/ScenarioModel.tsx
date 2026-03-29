@@ -315,7 +315,7 @@ export default function ScenarioModel({
         </div>
       )}
 
-      {/* Export Buttons */}
+      {/* Export Button */}
       {ticker && forecasts.length > 0 && (
         <div className="flex gap-3">
           <a
@@ -328,15 +328,6 @@ export default function ScenarioModel({
             </svg>
             Download Excel Model
           </a>
-          <button
-            onClick={() => window.open(api.getOnePagerUrl(ticker), "_blank")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm text-white font-medium transition-colors"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd" />
-            </svg>
-            Corporate One-Pager
-          </button>
         </div>
       )}
 
